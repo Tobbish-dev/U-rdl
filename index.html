@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#121213">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Wordle Custom</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button id="btn-calendar" class="icon-btn" aria-label="Calendar" title="Calendar">📅</button>
+      </div>
+
+      <div class="topbar-center">
+        <h1 class="title">WORDLE</h1>
+        <button id="btn-difficulty" class="mode-pill" data-mode="standard">Standard</button>
+      </div>
+
+      <div class="topbar-right">
+        <button id="btn-stats" class="icon-btn" aria-label="Statistics" title="Statistics">📊</button>
+      </div>
+    </header>
+
+    <!-- Visas när man spelar ett tidigare datum från kalendern -->
+    <div id="archive-banner" class="archive-banner hidden">
+      <span id="archive-label">Archive</span>
+      <button id="btn-back-today" class="text-btn">Back to Today</button>
+    </div>
+
+    <div id="toast-container" class="toast-container"></div>
+
+    <main id="game-area">
+      <div id="board" class="board"></div>
+    </main>
+
+    <section id="keyboard" class="keyboard"></section>
+  </div>
+
+  <!-- Kalender-modal -->
+  <div id="modal-calendar" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2>Calendar</h2>
+        <button class="close-btn" data-close="modal-calendar">&times;</button>
+      </div>
+
+      <div class="calendar-nav">
+        <button id="cal-prev" class="icon-btn">&lsaquo;</button>
+        <span id="cal-month-label"></span>
+        <button id="cal-next" class="icon-btn">&rsaquo;</button>
+      </div>
+
+      <div class="calendar-weekdays">
+        <span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span>
+      </div>
+      <div id="calendar-grid" class="calendar-grid"></div>
+
+      <div class="calendar-legend">
+        <span><i class="dot dot-standard"></i> Standard</span>
+        <span><i class="dot dot-hard"></i> Hard</span>
+        <span><i class="dot dot-lost"></i> Lost</span>
+        <span><i class="retro-mark">*</i> Retroactive (no streak)</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Statistik-modal -->
+  <div id="modal-stats" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2>Statistics</h2>
+        <button class="close-btn" data-close="modal-stats">&times;</button>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-box">
+          <div id="stat-played" class="stat-num">0</div>
+          <div class="stat-label">Played</div>
+        </div>
+        <div class="stat-box">
+          <div id="stat-winpct" class="stat-num">0</div>
+          <div class="stat-label">Win %</div>
+        </div>
+        <div class="stat-box">
+          <div id="stat-streak" class="stat-num">0</div>
+          <div class="stat-label">Current Streak</div>
+        </div>
+        <div class="stat-box">
+          <div id="stat-maxstreak" class="stat-num">0</div>
+          <div class="stat-label">Max Streak</div>
+        </div>
+      </div>
+
+      <p class="stats-note">Streaks only count puzzles solved on their actual day.</p>
+
+      <h3 class="dist-title">Guess Distribution</h3>
+      <div id="guess-distribution" class="dist-container"></div>
+    </div>
+  </div>
+
+  <script src="words.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
