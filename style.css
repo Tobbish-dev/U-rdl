@@ -108,6 +108,12 @@ html, body {
   color: #f0abfc;
 }
 
+.mode-pill[data-mode="horror"] {
+  border-color: #991b1b;
+  color: #fca5a5;
+  box-shadow: 0 0 8px rgba(220, 38, 38, 0.45);
+}
+
 /* Archive Banner */
 .archive-banner {
   display: flex;
@@ -155,6 +161,15 @@ html, body {
   border-radius: 8px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
   text-align: center;
+}
+
+.toast.horror-toast {
+  background: #1a0505;
+  color: #ef4444;
+  border: 1px solid #7f1d1d;
+  letter-spacing: 0.14em;
+  font-family: Georgia, "Times New Roman", serif;
+  box-shadow: 0 0 20px rgba(185, 28, 28, 0.6);
 }
 
 /* Board */
@@ -375,6 +390,7 @@ html, body {
 .dot-standard { background: var(--mode-standard); }
 .dot-hard     { background: var(--mode-hard); }
 .dot-madness  { background: #d946ef; }
+.dot-horror   { background: #f1f5f9; box-shadow: 0 0 6px #ef4444; }
 .dot-lost     { background: var(--mode-lost); }
 
 .cal-day .retro-badge {
@@ -486,4 +502,117 @@ html, body {
   25%  { opacity: 1; transform: translate(-50%, -50%) scale(1.1); }
   80%  { opacity: 1; transform: translate(-50%, -50%) scale(1.6); }
   100% { opacity: 0; transform: translate(-50%, -50%) scale(2.2); }
+}
+
+/* Horror Mode */
+body.horror-mode {
+  background: #050506;
+}
+
+#horror-flashlight {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 90;
+  background: radial-gradient(
+    circle 155px at var(--hx, 50%) var(--hy, 45%),
+    rgba(0, 0, 0, 0) 0%,
+    rgba(0, 0, 0, 0.55) 55%,
+    rgba(0, 0, 0, 0.96) 100%
+  );
+}
+
+#horror-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 85;
+  box-shadow: inset 0 0 70px rgba(153, 27, 27, 0.35);
+  animation: heartbeat 2.8s infinite ease-in-out;
+}
+
+#horror-vignette[data-stress="1"] {
+  box-shadow: inset 0 0 85px rgba(153, 27, 27, 0.45);
+  animation-duration: 2.3s;
+}
+
+#horror-vignette[data-stress="2"] {
+  box-shadow: inset 0 0 100px rgba(153, 27, 27, 0.58);
+  animation-duration: 1.8s;
+}
+
+#horror-vignette[data-stress="3"] {
+  box-shadow: inset 0 0 115px rgba(185, 28, 28, 0.72);
+  animation-duration: 1.3s;
+}
+
+#horror-vignette[data-stress="4"] {
+  box-shadow: inset 0 0 130px rgba(220, 38, 38, 0.85);
+  animation-duration: 0.95s;
+}
+
+#horror-vignette[data-stress="5"] {
+  box-shadow: inset 0 0 150px rgba(220, 38, 38, 0.95);
+  animation-duration: 0.65s;
+}
+
+@keyframes heartbeat {
+  0%, 100% { opacity: 0.35; }
+  20%      { opacity: 1; }
+  35%      { opacity: 0.45; }
+  50%      { opacity: 0.9; }
+}
+
+#app.horror-flicker {
+  animation: flicker 0.2s infinite;
+}
+
+@keyframes flicker {
+  0%, 100% { opacity: 1; filter: none; }
+  30%      { opacity: 0.25; filter: sepia(1) hue-rotate(-50deg) saturate(4); }
+  60%      { opacity: 0.85; }
+  80%      { opacity: 0.1; }
+}
+
+.board.horror-tremble .tile {
+  animation: tremble 0.18s infinite;
+}
+
+@keyframes tremble {
+  0%   { transform: translate(0, 0); }
+  25%  { transform: translate(-1px, 1px); }
+  50%  { transform: translate(1px, -1px); }
+  75%  { transform: translate(-1px, -1px); }
+  100% { transform: translate(1px, 1px); }
+}
+
+.horror-eyes {
+  position: fixed;
+  display: flex;
+  gap: 18px;
+  z-index: 95;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  animation: eyesFade 2.6s ease-in-out forwards;
+}
+
+.horror-eyes .eye {
+  width: 14px;
+  height: 7px;
+  border-radius: 50%;
+  background: #fecaca;
+  box-shadow: 0 0 12px 3px rgba(239, 68, 68, 0.85);
+  animation: eyeBlink 2.6s ease-in-out forwards;
+}
+
+@keyframes eyesFade {
+  0%   { opacity: 0; }
+  20%  { opacity: 0.85; }
+  80%  { opacity: 0.85; }
+  100% { opacity: 0; }
+}
+
+@keyframes eyeBlink {
+  0%, 42%, 52%, 100% { transform: scaleY(1); }
+  47%                { transform: scaleY(0.08); }
 }
