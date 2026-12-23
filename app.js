@@ -7,7 +7,8 @@
   const DIFFICULTIES = [
     { id: "standard", label: "Standard" },
     { id: "hard", label: "Hard Mode" },
-    { id: "madness", label: "Madness 🤡" }
+    { id: "madness", label: "Madness 🤡" },
+    { id: "horror", label: "Horror 🕯️" }
   ];
 
   const KEYBOARD_ROWS = [
@@ -53,19 +54,29 @@
     } catch (_) {}
   }
 
-  // --- Madness-synk ---
-  function syncMadness() {
-    if (!window.MadnessEngine) return;
+  // --- Synk för special-lägen (Madness & Horror) ---
+  function syncModeEngines() {
     const puzzle = getPuzzle(activeDate);
+    const isPlaying = puzzle.status === "playing";
 
-    if (puzzle.difficulty === "madness" && puzzle.status === "playing") {
-      window.MadnessEngine.start(() => {
-        currentKeyboardRows = window.MadnessEngine.getShuffledRows(KEYBOARD_ROWS);
-        renderKeyboard();
-      }, puzzle.guesses.length);
-    } else {
-      window.MadnessEngine.stop();
-      currentKeyboardRows = KEYBOARD_ROWS;
+    if (window.MadnessEngine) {
+      if (puzzle.difficulty === "madness" && isPlaying) {
+        window.MadnessEngine.start(() => {
+          currentKeyboardRows = window.MadnessEngine.getShuffledRows(KEYBOARD_ROWS);
+          renderKeyboard();
+        }, puzzle.guesses.length);
+      } else {
+        window.MadnessEngine.stop();
+        currentKeyboardRows = KEYBOARD_ROWS;
+      }
+    }
+
+    if (window.HorrorEngine) {
+      if (puzzle.difficulty === "horror" && isPlaying) {
+        window.HorrorEngine.start(puzzle.guesses.length, showToast);
+      } else {
+        window.HorrorEngine.stop();
+      }
     }
   }
 
@@ -220,13 +231,17 @@
       window.MadnessEngine.onGuessSubmitted();
     }
 
+    if (puzzle.difficulty === "horror" && window.HorrorEngine) {
+      window.HorrorEngine.onGuessSubmitted(puzzle.guesses.length);
+    }
+
     const todayKey = getTodayKey();
     if (guess === target) {
       puzzle.status = "won";
       puzzle.completedOn = todayKey;
       puzzle.isRetroactive = activeDate !== todayKey;
       saveStore();
-      syncMadness();
+      syncModeEngines();
       render();
       showToast(puzzle.isRetroactive ? "Solved! (Archive – no streak)" : "Splendid!", 2200);
     } else if (puzzle.guesses.length >= MAX_GUESSES) {
@@ -234,7 +249,7 @@
       puzzle.completedOn = todayKey;
       puzzle.isRetroactive = activeDate !== todayKey;
       saveStore();
-      syncMadness();
+      syncModeEngines();
       render();
       showToast(`Word was ${target}`, 3000);
     } else {
@@ -362,9 +377,9 @@
     rowEl.classList.add("shake");
   }
 
-  function showToast(msg, duration = 1600) {
+  function showToast(msg, duration = 1600, extraClass = "") {
     const el = document.createElement("div");
-    el.className = "toast";
+    el.className = `toast ${extraClass}`.trim();
     el.textContent = msg;
     toastContainer.appendChild(el);
     setTimeout(() => el.remove(), duration);
@@ -423,7 +438,7 @@
           activeDate = key;
           currentInput = "";
           closeModal(modalCalendar);
-          syncMadness();
+          syncModeEngines();
           render();
         });
       }
@@ -517,7 +532,7 @@
     puzzle.difficulty = next.id;
     store.settings.difficulty = next.id;
     saveStore();
-    syncMadness();
+    syncModeEngines();
     render();
     showToast(`Mode: ${next.label}`);
   });
@@ -550,7 +565,7 @@
   btnBackToday.addEventListener("click", () => {
     activeDate = getTodayKey();
     currentInput = "";
-    syncMadness();
+    syncModeEngines();
     render();
   });
 
@@ -575,6 +590,6 @@
 
   // Starta
   loadDictionary();
-  syncMadness();
+  syncModeEngines();
   render();
 })();
