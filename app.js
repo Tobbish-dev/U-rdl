@@ -1,13 +1,13 @@
 (() => {
   const STORAGE_KEY = "custom_wordle_v1";
-  const EPOCH_DATE = "2026-01-01"; // Startdatum för ordcykeln och kalendern
+  const EPOCH_DATE = "2026-01-01";
   const MAX_GUESSES = 6;
   const WORD_LENGTH = 5;
 
-  // Förberett för framtida svårighetsgrader (t.ex. madness, torture, horror)
   const DIFFICULTIES = [
     { id: "standard", label: "Standard" },
-    { id: "hard", label: "Hard Mode" }
+    { id: "hard", label: "Hard Mode" },
+    { id: "madness", label: "Madness 🤡" }
   ];
 
   const KEYBOARD_ROWS = [
@@ -20,8 +20,10 @@
   let store = loadStore();
   let activeDate = getTodayKey();
   let currentInput = "";
+  let currentKeyboardRows = KEYBOARD_ROWS;
+  let dictionaryLoaded = false;
   let calViewYear = new Date().getFullYear();
-  let calViewMonth = new Date().getMonth(); // 0-11
+  let calViewMonth = new Date().getMonth();
 
   // DOM
   const boardEl = document.getElementById("board");
@@ -36,6 +38,36 @@
   const modalStats = document.getElementById("modal-stats");
   const calGrid = document.getElementById("calendar-grid");
   const calMonthLabel = document.getElementById("cal-month-label");
+
+  // --- Ordlista (laddar valid-words.txt automatiskt om filen finns i repot) ---
+  async function loadDictionary() {
+    try {
+      const res = await fetch("./valid-words.txt");
+      if (!res.ok) return;
+      const text = await res.text();
+      text.split(/\r?\n/).forEach(w => {
+        const clean = w.trim().toUpperCase();
+        if (clean.length === WORD_LENGTH) VALID_GUESSES.add(clean);
+      });
+      dictionaryLoaded = true;
+    } catch (_) {}
+  }
+
+  // --- Madness-synk ---
+  function syncMadness() {
+    if (!window.MadnessEngine) return;
+    const puzzle = getPuzzle(activeDate);
+
+    if (puzzle.difficulty === "madness" && puzzle.status === "playing") {
+      window.MadnessEngine.start(() => {
+        currentKeyboardRows = window.MadnessEngine.getShuffledRows(KEYBOARD_ROWS);
+        renderKeyboard();
+      }, puzzle.guesses.length);
+    } else {
+      window.MadnessEngine.stop();
+      currentKeyboardRows = KEYBOARD_ROWS;
+    }
+  }
 
   // --- Datumverktyg ---
   function formatDateKey(y, m, d) {
@@ -75,7 +107,7 @@
     } catch (_) {}
     return {
       settings: { difficulty: "standard" },
-      puzzles: {} // "YYYY-MM-DD": { guesses: [], status: "playing"|"won"|"lost", difficulty: "standard", completedOn: null, isRetroactive: false }
+      puzzles: {}
     };
   }
 
@@ -163,7 +195,7 @@
       return;
     }
 
-    if (STRICT_DICTIONARY && !VALID_GUESSES.has(currentInput)) {
+    if ((dictionaryLoaded || STRICT_DICTIONARY) && !VALID_GUESSES.has(currentInput)) {
       shakeCurrentRow();
       showToast("Not in word list");
       return;
@@ -184,12 +216,17 @@
     const guess = currentInput;
     currentInput = "";
 
+    if (puzzle.difficulty === "madness" && window.MadnessEngine) {
+      window.MadnessEngine.onGuessSubmitted();
+    }
+
     const todayKey = getTodayKey();
     if (guess === target) {
       puzzle.status = "won";
       puzzle.completedOn = todayKey;
       puzzle.isRetroactive = activeDate !== todayKey;
       saveStore();
+      syncMadness();
       render();
       showToast(puzzle.isRetroactive ? "Solved! (Archive – no streak)" : "Splendid!", 2200);
     } else if (puzzle.guesses.length >= MAX_GUESSES) {
@@ -197,6 +234,7 @@
       puzzle.completedOn = todayKey;
       puzzle.isRetroactive = activeDate !== todayKey;
       saveStore();
+      syncMadness();
       render();
       showToast(`Word was ${target}`, 3000);
     } else {
@@ -208,6 +246,10 @@
   function handleKey(key) {
     const puzzle = getPuzzle(activeDate);
     if (puzzle.status !== "playing") return;
+
+    if (puzzle.difficulty === "madness" && window.MadnessEngine && window.MadnessEngine.shouldBlockKey(key)) {
+      return;
+    }
 
     if (key === "ENTER") {
       submitGuess();
@@ -278,7 +320,6 @@
     const puzzle = getPuzzle(activeDate);
     const target = getWordForDate(activeDate);
 
-    // Prioritetsordning: correct > present > absent
     const priority = { correct: 3, present: 2, absent: 1 };
     const keyStates = {};
 
@@ -294,7 +335,7 @@
     }
 
     keyboardEl.innerHTML = "";
-    for (const row of KEYBOARD_ROWS) {
+    for (const row of currentKeyboardRows) {
       const rowEl = document.createElement("div");
       rowEl.className = "key-row";
 
@@ -337,7 +378,6 @@
     const monthName = firstDay.toLocaleString("en-US", { month: "long", year: "numeric" });
     calMonthLabel.textContent = monthName;
 
-    // Måndag = 0 ... Söndag = 6
     const startOffset = (firstDay.getDay() + 6) % 7;
     calGrid.innerHTML = "";
 
@@ -383,6 +423,7 @@
           activeDate = key;
           currentInput = "";
           closeModal(modalCalendar);
+          syncMadness();
           render();
         });
       }
@@ -398,14 +439,12 @@
     const wins = finished.filter(([, p]) => p.status === "won");
     const winPct = played ? Math.round((wins.length / played) * 100) : 0;
 
-    // Gissningsfördelning
     const dist = [0, 0, 0, 0, 0, 0];
     for (const [, p] of wins) {
       const idx = p.guesses.length - 1;
       if (idx >= 0 && idx < 6) dist[idx]++;
     }
 
-    // Streak: endast dagar som lösts PÅ själva datumet (!isRetroactive)
     const onTimeWinDates = Object.entries(store.puzzles)
       .filter(([, p]) => p.status === "won" && !p.isRetroactive)
       .map(([dateKey]) => dateKey)
@@ -413,7 +452,6 @@
 
     const winSet = new Set(onTimeWinDates);
 
-    // Max streak
     let maxStreak = 0;
     let running = 0;
     let prevDate = null;
@@ -427,7 +465,6 @@
       prevDate = d;
     }
 
-    // Current streak (räknar bakåt från idag, eller igår om idag inte är klar än)
     const todayKey = getTodayKey();
     let currentStreak = 0;
     let cursor = winSet.has(todayKey) ? todayKey : addDays(todayKey, -1);
@@ -480,7 +517,8 @@
     puzzle.difficulty = next.id;
     store.settings.difficulty = next.id;
     saveStore();
-    renderHeader();
+    syncMadness();
+    render();
     showToast(`Mode: ${next.label}`);
   });
 
@@ -512,6 +550,7 @@
   btnBackToday.addEventListener("click", () => {
     activeDate = getTodayKey();
     currentInput = "";
+    syncMadness();
     render();
   });
 
@@ -525,7 +564,6 @@
     });
   });
 
-  // Fysiskt tangentbord (smidigt vid test på dator/iPad)
   window.addEventListener("keydown", e => {
     if (!modalCalendar.classList.contains("hidden") || !modalStats.classList.contains("hidden")) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -536,5 +574,7 @@
   });
 
   // Starta
+  loadDictionary();
+  syncMadness();
   render();
 })();
