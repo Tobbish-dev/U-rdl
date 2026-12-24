@@ -5,7 +5,11 @@ window.HorrorEngine = (() => {
   let timers = [];
   let heartbeatTimer = null;
   let idleInterval = null;
-  let lastActivity = Date.now();
+
+  let lastPointerActivity = Date.now();
+  let lastInputActivity = Date.now();
+  let lastWhisperTime = 0;
+
   let lightRadius = 165;
   let pointerX = window.innerWidth / 2;
   let pointerY = window.innerHeight * 0.45;
@@ -39,7 +43,12 @@ window.HorrorEngine = (() => {
   ];
 
   const GLITCH_TITLES = ["ALONE", "TRAPPED", "BEHIND", "RUN", "WATCHED", "DARK"];
+  const BOARD_GLITCH_WORDS = [
+    "ALONE", "LEAVE", "WATCH", "BLOOD", "DREAD", "GHOST",
+    "HAUNT", "PANIC", "STARE", "GRAVE", "CREEP", "NOISE"
+  ];
   const GHOST_WORDS = ["HELP", "RUN", "STOP", "LEAVE", "HIDE", "LOOK"];
+  const KEY_GLITCH_SYMBOLS = ["👁️", "👁️", "☠️", "?"];
 
   function randMs(min, max) {
     return Math.floor(Math.random() * (max - min + 1)) + min;
@@ -89,12 +98,11 @@ window.HorrorEngine = (() => {
     const ctx = ensureAudio();
     if (ctx) {
       const now = ctx.currentTime;
-      const vol = 0.16 + stressLevel * 0.055; // Starkare vid högre stress
+      const vol = 0.16 + stressLevel * 0.055;
       playThump(ctx, now, 62, 28, vol);
       playThump(ctx, now + 0.22, 52, 24, vol * 0.72);
     }
 
-    // Haptics för Android (ignoreras tyst på iOS/dator)
     try {
       if (navigator.vibrate) {
         navigator.vibrate([75, 110, 50]);
@@ -143,20 +151,17 @@ window.HorrorEngine = (() => {
     flashlightEl.style.setProperty("--hr", `${lightRadius}px`);
   }
 
-  function registerActivity() {
-    lastActivity = Date.now();
+  function wakeFlashlight() {
+    lastPointerActivity = Date.now();
     if (lightRadius < 165) {
       lightRadius = 165;
       updateLightStyle();
-    }
-    if (ghostTypingActive) {
-      clearGhostTyping();
     }
   }
 
   function onPointer(e) {
     if (!active) return;
-    ensureAudio(); // Låser upp ljudet på iOS vid första trycket
+    ensureAudio();
 
     if (e.touches && e.touches.length > 0) {
       pointerX = e.touches[0].clientX;
@@ -166,7 +171,7 @@ window.HorrorEngine = (() => {
       pointerY = e.clientY;
     }
 
-    registerActivity();
+    wakeFlashlight();
     updateLightStyle();
     updateShyEyes();
   }
@@ -181,14 +186,12 @@ window.HorrorEngine = (() => {
       const dy = pointerY - cy;
       const dist = Math.hypot(dx, dy);
 
-      // Lyser man direkt på ögonen stänger de sig och flyr
       if (dist < 95) {
         eyes.classList.add("shut");
         setTimeout(() => eyes.remove(), 260);
         return;
       }
 
-      // Pupillerna tittar mot ljuskäglan
       const angle = Math.atan2(dy, dx);
       const px = Math.cos(angle) * 3.5;
       const py = Math.sin(angle) * 1.8;
@@ -228,7 +231,7 @@ window.HorrorEngine = (() => {
     timers.push(t);
   }
 
-  // --- Spökskrivning ---
+  // --- Spökskrivning (påverkas INTE av att man lyser med ficklampan) ---
   function clearGhostTyping() {
     ghostTimers.forEach(t => clearTimeout(t));
     ghostTimers = [];
@@ -263,12 +266,55 @@ window.HorrorEngine = (() => {
           letters[i].textContent = ch;
           letters[i].classList.add("ghost-letter");
         }
-      }, i * 420);
+      }, i * 380);
       ghostTimers.push(t);
     });
 
-    const clearT = setTimeout(() => clearGhostTyping(), word.length * 420 + 1800);
+    const clearT = setTimeout(() => {
+      clearGhostTyping();
+      lastInputActivity = Date.now(); // Vänta en stund innan nästa spökskrivning
+    }, word.length * 380 + 2200);
     ghostTimers.push(clearT);
+  }
+
+  // --- Glitch på redan gissade ord på brädet ---
+  function glitchSubmittedRow() {
+    const submittedRows = [...document.querySelectorAll("#board .row")].filter(row =>
+      row.querySelector(".tile.correct, .tile.present, .tile.absent")
+    );
+    if (submittedRows.length === 0) return;
+
+    const row = submittedRows[Math.floor(Math.random() * submittedRows.length)];
+    const letterEls = [...row.querySelectorAll(".tile-letter")];
+    if (letterEls.length !== 5) return;
+
+    const origLetters = letterEls.map(el => el.dataset.origChar || el.textContent);
+    const glitchWord = BOARD_GLITCH_WORDS[Math.floor(Math.random() * BOARD_GLITCH_WORDS.length)];
+
+    letterEls.forEach((el, i) => {
+      el.dataset.origChar = origLetters[i];
+      el.textContent = glitchWord[i];
+      el.style.color = "#ef4444";
+    });
+
+    const revert = setTimeout(() => {
+      letterEls.forEach((el, i) => {
+        el.textContent = origLetters[i];
+        el.style.color = "";
+        delete el.dataset.origChar;
+      });
+    }, randMs(170, 320));
+    timers.push(revert);
+  }
+
+  function scheduleBoardGlitch() {
+    if (!active) return;
+    const t = setTimeout(() => {
+      if (!active) return;
+      glitchSubmittedRow();
+      scheduleBoardGlitch();
+    }, randMs(4500, 10500));
+    timers.push(t);
   }
 
   // --- Flimmer & Subliminal rubrik-glitch ---
@@ -283,8 +329,12 @@ window.HorrorEngine = (() => {
       appEl.classList.add("horror-flicker");
       playFlickerBuzz();
 
-      if (titleEl && Math.random() < 0.65) {
+      if (titleEl && Math.random() < 0.7) {
         titleEl.textContent = GLITCH_TITLES[Math.floor(Math.random() * GLITCH_TITLES.length)];
+      }
+      // Chans att även en gissad rad glitchar samtidigt med flimret
+      if (Math.random() < 0.5) {
+        glitchSubmittedRow();
       }
 
       const off = setTimeout(() => {
@@ -297,48 +347,73 @@ window.HorrorEngine = (() => {
     timers.push(t);
   }
 
-  // --- Glappande tangenter ---
+  // --- Glappande tangenter (oftare, 1–4 tangenter i otakt) ---
   function scheduleKeyGlitch() {
     if (!active) return;
     const t = setTimeout(() => {
       if (!active) return;
       const keys = [...document.querySelectorAll(".keyboard .key:not(.wide)")];
       if (keys.length > 0) {
-        const keyEl = keys[Math.floor(Math.random() * keys.length)];
-        const orig = keyEl.textContent;
-        keyEl.textContent = "👁️";
-        keyEl.classList.add("key-glitch");
+        const count = 1 + Math.floor(Math.random() * 4); // 1 till 4 tangenter
+        const picked = new Set();
 
-        const revert = setTimeout(() => {
-          keyEl.textContent = orig;
-          keyEl.classList.remove("key-glitch");
-        }, randMs(350, 750));
-        timers.push(revert);
+        for (let i = 0; i < count; i++) {
+          const keyEl = keys[Math.floor(Math.random() * keys.length)];
+          if (picked.has(keyEl)) continue;
+          picked.add(keyEl);
+
+          const startDelay = randMs(0, 380); // Lätt förskjutna i otakt
+          const duration = randMs(320, 780);
+
+          const startT = setTimeout(() => {
+            if (!active) return;
+            if (!keyEl.dataset.origKey) {
+              keyEl.dataset.origKey = keyEl.textContent;
+            }
+            keyEl.textContent = KEY_GLITCH_SYMBOLS[Math.floor(Math.random() * KEY_GLITCH_SYMBOLS.length)];
+            keyEl.classList.add("key-glitch");
+
+            const revertT = setTimeout(() => {
+              if (keyEl.dataset.origKey) {
+                keyEl.textContent = keyEl.dataset.origKey;
+                delete keyEl.dataset.origKey;
+              }
+              keyEl.classList.remove("key-glitch");
+            }, duration);
+            timers.push(revertT);
+          }, startDelay);
+          timers.push(startT);
+        }
       }
       scheduleKeyGlitch();
-    }, randMs(4500, 10000));
+    }, randMs(2200, 5500));
     timers.push(t);
   }
 
-  // --- Idle-loop (döende ficklampa, spökskrivning & tvekan-viskningar) ---
+  // --- Idle-loop ---
   function startIdleLoop() {
     idleInterval = setInterval(() => {
       if (!active) return;
-      const idleMs = Date.now() - lastActivity;
+      const now = Date.now();
+      const pointerIdleMs = now - lastPointerActivity;
+      const inputIdleMs = now - lastInputActivity;
 
-      if (idleMs > 2500 && lightRadius > 75) {
+      // Ficklampan krymper om fingret är stilla
+      if (pointerIdleMs > 2500 && lightRadius > 75) {
         lightRadius = Math.max(75, lightRadius - 4);
         updateLightStyle();
       }
 
-      if (idleMs > 6500 && !ghostTypingActive && Math.random() < 0.28) {
+      // Spökskrivning triggas om man inte skrivit något på 5 sek
+      if (inputIdleMs > 5000 && !ghostTypingActive) {
         triggerGhostTyping();
       }
 
-      if (idleMs > 9000 && showToastFn && Math.random() < 0.14) {
+      // Viskning vid längre tvekan (max en gång per 14 sek)
+      if (inputIdleMs > 9500 && now - lastWhisperTime > 14000 && showToastFn) {
         const msg = IDLE_WHISPERS[Math.floor(Math.random() * IDLE_WHISPERS.length)];
         showToastFn(msg, 2000, "horror-toast");
-        lastActivity = Date.now() - 4000; // Undvik spam
+        lastWhisperTime = now;
       }
     }, 300);
   }
@@ -385,7 +460,11 @@ window.HorrorEngine = (() => {
       showToastFn = callbacks.showToast || null;
       getActiveRowFn = callbacks.getActiveRow || null;
       getCurrentInputFn = callbacks.getCurrentInput || null;
-      lastActivity = Date.now();
+
+      const now = Date.now();
+      lastPointerActivity = now;
+      lastInputActivity = now;
+      lastWhisperTime = now;
       lightRadius = 165;
 
       document.body.classList.add("horror-mode");
@@ -401,6 +480,7 @@ window.HorrorEngine = (() => {
       scheduleFlicker();
       scheduleEyes();
       scheduleKeyGlitch();
+      scheduleBoardGlitch();
       scheduleHeartbeat();
       startIdleLoop();
     },
@@ -431,7 +511,11 @@ window.HorrorEngine = (() => {
     onUserInput() {
       if (!active) return;
       ensureAudio();
-      registerActivity();
+      wakeFlashlight();
+      lastInputActivity = Date.now();
+      if (ghostTypingActive) {
+        clearGhostTyping();
+      }
     },
 
     toggleMute() {
@@ -442,6 +526,7 @@ window.HorrorEngine = (() => {
 
     onGuessSubmitted(guessCount, evals = []) {
       if (!active) return;
+      lastInputActivity = Date.now();
       updateStress(guessCount);
 
       if (!showToastFn) return;
