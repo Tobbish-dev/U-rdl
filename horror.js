@@ -29,15 +29,15 @@ window.HorrorEngine = (() => {
 
   const IDLE_WHISPERS = [
     "WHY DID YOU STOP?",
-    "THE BATTERY IS DYING.",
-    "IT HEARS YOU THINKING.",
-    "DON'T LET THE LIGHT DIE.",
-    "SOMETHING IS IN THE DARK."
+    "THE BATTERY...",
+    "MADE YOU LOOK...",
+    "NO NO NO...",
+    "GUESS..."
   ];
 
   const BAD_GUESS_WHISPERS = [
     "NOT EVEN CLOSE.",
-    "YOU'RE WASTING LIGHT.",
+    "PITIFUL.",
     "THAT LETTER IS DEAD.",
     "IT LIKES WHEN YOU MISS."
   ];
