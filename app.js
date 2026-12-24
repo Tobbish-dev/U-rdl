@@ -36,6 +36,7 @@
   const archiveLabel = document.getElementById("archive-label");
   const btnBackToday = document.getElementById("btn-back-today");
   const btnShare = document.getElementById("btn-share");
+  const btnHorrorAudio = document.getElementById("btn-horror-audio");
 
   const modalCalendar = document.getElementById("modal-calendar");
   const modalStats = document.getElementById("modal-stats");
@@ -75,7 +76,11 @@
 
     if (window.HorrorEngine) {
       if (puzzle.difficulty === "horror" && isPlaying) {
-        window.HorrorEngine.start(puzzle.guesses.length, showToast);
+        window.HorrorEngine.start(puzzle.guesses.length, {
+          showToast,
+          getActiveRow: () => getPuzzle(activeDate).guesses.length,
+          getCurrentInput: () => currentInput
+        });
       } else {
         window.HorrorEngine.stop();
       }
@@ -309,7 +314,7 @@
       isRevealing = false;
 
       if (puzzle.difficulty === "horror" && window.HorrorEngine && !isWin && !isLoss) {
-        window.HorrorEngine.onGuessSubmitted(puzzle.guesses.length);
+        window.HorrorEngine.onGuessSubmitted(puzzle.guesses.length, evals);
       }
 
       if (isWin || isLoss) {
@@ -336,6 +341,10 @@
   function handleKey(key) {
     const puzzle = getPuzzle(activeDate);
     if (puzzle.status !== "playing" || isRevealing) return;
+
+    if (puzzle.difficulty === "horror" && window.HorrorEngine) {
+      window.HorrorEngine.onUserInput();
+    }
 
     if (puzzle.difficulty === "madness" && window.MadnessEngine && window.MadnessEngine.shouldBlockKey(key)) {
       return;
@@ -675,6 +684,12 @@
   });
 
   btnShare.addEventListener("click", shareResult);
+
+  if (btnHorrorAudio) {
+    btnHorrorAudio.addEventListener("click", () => {
+      if (window.HorrorEngine) window.HorrorEngine.toggleMute();
+    });
+  }
 
   document.getElementById("btn-calendar").addEventListener("click", () => {
     const [y, m] = activeDate.split("-").map(Number);
