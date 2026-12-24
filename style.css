@@ -195,6 +195,7 @@ html, body {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   gap: 6px;
+  perspective: 600px;
 }
 
 .tile {
@@ -206,7 +207,7 @@ html, body {
   font-weight: 800;
   text-transform: uppercase;
   user-select: none;
-  transition: transform 0.12s ease, background-color 0.25s ease, border-color 0.25s ease;
+  transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .tile.filled {
@@ -229,12 +230,38 @@ html, body {
   border-color: var(--tile-absent);
 }
 
+/* Reveal-animationer */
+.tile.flip {
+  animation: tileFlip 0.5s ease forwards;
+}
+
+.tile.horror-flip {
+  animation: tileFlip 0.65s ease-in-out forwards;
+}
+
+.tile.madness-spin {
+  animation: madnessSpin var(--spin-dur, 0.6s) cubic-bezier(0.25, 0.9, 0.35, 1) forwards;
+}
+
 .row.shake {
   animation: shake 0.35s ease;
 }
 
 @keyframes pop {
   50% { transform: scale(1.08); }
+}
+
+@keyframes tileFlip {
+  0%   { transform: rotateX(0deg); }
+  49%  { transform: rotateX(90deg); }
+  51%  { transform: rotateX(90deg); }
+  100% { transform: rotateX(0deg); }
+}
+
+@keyframes madnessSpin {
+  0%   { transform: rotate(0deg) scale(1); }
+  50%  { transform: rotate(360deg) scale(1.12); }
+  100% { transform: rotate(720deg) scale(1); }
 }
 
 @keyframes shake {
