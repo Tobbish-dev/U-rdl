@@ -23,6 +23,7 @@
   let currentInput = "";
   let currentKeyboardRows = KEYBOARD_ROWS;
   let dictionaryLoaded = false;
+  let isRevealing = false;
   let calViewYear = new Date().getFullYear();
   let calViewMonth = new Date().getMonth();
 
@@ -40,7 +41,7 @@
   const calGrid = document.getElementById("calendar-grid");
   const calMonthLabel = document.getElementById("cal-month-label");
 
-  // --- Ordlista (laddar valid-words.txt automatiskt om filen finns i repot) ---
+  // --- Ordlista ---
   async function loadDictionary() {
     try {
       const res = await fetch("./valid-words.txt");
@@ -196,9 +197,60 @@
     return ["1st", "2nd", "3rd", "4th", "5th"][n - 1] || `${n}th`;
   }
 
+  // --- Reveal-animationer ---
+  function animateReveal(rowIndex, evals, difficulty, onComplete) {
+    const rowEl = boardEl.querySelector(`.row[data-row="${rowIndex}"]`);
+    if (!rowEl) {
+      onComplete();
+      return;
+    }
+
+    const tiles = [...rowEl.querySelectorAll(".tile")];
+
+    if (difficulty === "madness") {
+      // Varje bokstav snurrar i slumpat tempo mellan 0,3 s och 1,0 s innan den stannar och visar färg
+      let maxDur = 0;
+      tiles.forEach((tile, i) => {
+        const durMs = Math.floor(300 + Math.random() * 701); // 300–1000 ms
+        if (durMs > maxDur) maxDur = durMs;
+
+        tile.style.setProperty("--spin-dur", `${durMs}ms`);
+        tile.classList.add("madness-spin");
+
+        setTimeout(() => {
+          tile.classList.remove("filled", "madness-spin");
+          tile.classList.add(evals[i]);
+        }, durMs);
+      });
+
+      setTimeout(onComplete, maxDur + 120);
+      return;
+    }
+
+    // Standard, Hard & Horror: klassisk flip från vänster till höger
+    const isHorror = difficulty === "horror";
+    const stagger = isHorror ? 320 : 260;
+    const duration = isHorror ? 650 : 500;
+    const flipClass = isHorror ? "horror-flip" : "flip";
+
+    tiles.forEach((tile, i) => {
+      const delay = i * stagger;
+      setTimeout(() => {
+        tile.classList.add(flipClass);
+      }, delay);
+
+      setTimeout(() => {
+        tile.classList.remove("filled");
+        tile.classList.add(evals[i]);
+      }, delay + duration / 2);
+    });
+
+    setTimeout(onComplete, (WORD_LENGTH - 1) * stagger + duration + 80);
+  }
+
   function submitGuess() {
     const puzzle = getPuzzle(activeDate);
-    if (puzzle.status !== "playing") return;
+    if (puzzle.status !== "playing" || isRevealing) return;
 
     if (currentInput.length < WORD_LENGTH) {
       shakeCurrentRow();
@@ -223,44 +275,63 @@
       }
     }
 
-    puzzle.guesses.push(currentInput);
     const guess = currentInput;
+    const rowIndex = puzzle.guesses.length;
+    const evals = evaluateGuess(guess, target);
+
+    puzzle.guesses.push(guess);
     currentInput = "";
+    isRevealing = true;
 
     if (puzzle.difficulty === "madness" && window.MadnessEngine) {
       window.MadnessEngine.onGuessSubmitted();
     }
 
-    if (puzzle.difficulty === "horror" && window.HorrorEngine) {
-      window.HorrorEngine.onGuessSubmitted(puzzle.guesses.length);
-    }
-
+    // Spara direkt så framsteget inte går förlorat om man stänger appen mitt i animationen
     const todayKey = getTodayKey();
-    if (guess === target) {
+    const isWin = guess === target;
+    const isLoss = !isWin && puzzle.guesses.length >= MAX_GUESSES;
+
+    if (isWin) {
       puzzle.status = "won";
       puzzle.completedOn = todayKey;
       puzzle.isRetroactive = activeDate !== todayKey;
-      saveStore();
-      syncModeEngines();
-      render();
-      showToast(puzzle.isRetroactive ? "Solved! (Archive – no streak)" : "Splendid!", 2200);
-    } else if (puzzle.guesses.length >= MAX_GUESSES) {
+    } else if (isLoss) {
       puzzle.status = "lost";
       puzzle.completedOn = todayKey;
       puzzle.isRetroactive = activeDate !== todayKey;
-      saveStore();
-      syncModeEngines();
-      render();
-      showToast(`Word was ${target}`, 3000);
-    } else {
-      saveStore();
-      render();
     }
+    saveStore();
+
+    // Rita ut brädet utan färg på nya raden och kör animationen
+    renderBoard();
+
+    const startedDate = activeDate;
+    animateReveal(rowIndex, evals, puzzle.difficulty, () => {
+      if (activeDate !== startedDate) return;
+      isRevealing = false;
+
+      if (puzzle.difficulty === "horror" && window.HorrorEngine && !isWin && !isLoss) {
+        window.HorrorEngine.onGuessSubmitted(puzzle.guesses.length);
+      }
+
+      if (isWin) {
+        syncModeEngines();
+        render();
+        showToast(puzzle.isRetroactive ? "Solved! (Archive – no streak)" : "Splendid!", 2200);
+      } else if (isLoss) {
+        syncModeEngines();
+        render();
+        showToast(`Word was ${target}`, 3000);
+      } else {
+        renderKeyboard();
+      }
+    });
   }
 
   function handleKey(key) {
     const puzzle = getPuzzle(activeDate);
-    if (puzzle.status !== "playing") return;
+    if (puzzle.status !== "playing" || isRevealing) return;
 
     if (puzzle.difficulty === "madness" && window.MadnessEngine && window.MadnessEngine.shouldBlockKey(key)) {
       return;
@@ -309,9 +380,18 @@
       rowEl.className = "row";
       rowEl.dataset.row = r;
 
-      const isSubmitted = r < puzzle.guesses.length;
-      const isCurrent = r === puzzle.guesses.length && puzzle.status === "playing";
-      const word = isSubmitted ? puzzle.guesses[r] : isCurrent ? currentInput : "";
+      const isRevealingRow = isRevealing && r === puzzle.guesses.length - 1;
+      const isSubmitted = r < puzzle.guesses.length && !isRevealingRow;
+      const isCurrent = r === puzzle.guesses.length && puzzle.status === "playing" && !isRevealing;
+
+      const word = isRevealingRow
+        ? puzzle.guesses[r]
+        : isSubmitted
+          ? puzzle.guesses[r]
+          : isCurrent
+            ? currentInput
+            : "";
+
       const evals = isSubmitted ? evaluateGuess(word, target) : null;
 
       for (let c = 0; c < WORD_LENGTH; c++) {
@@ -337,8 +417,10 @@
 
     const priority = { correct: 3, present: 2, absent: 1 };
     const keyStates = {};
+    const limit = isRevealing ? puzzle.guesses.length - 1 : puzzle.guesses.length;
 
-    for (const guess of puzzle.guesses) {
+    for (let g = 0; g < limit; g++) {
+      const guess = puzzle.guesses[g];
       const evals = evaluateGuess(guess, target);
       for (let i = 0; i < WORD_LENGTH; i++) {
         const ch = guess[i];
@@ -435,6 +517,7 @@
 
       if (!isFuture && !isBeforeEpoch) {
         cell.addEventListener("click", () => {
+          isRevealing = false;
           activeDate = key;
           currentInput = "";
           closeModal(modalCalendar);
@@ -522,6 +605,7 @@
   function closeModal(el) { el.classList.add("hidden"); }
 
   btnDifficulty.addEventListener("click", () => {
+    if (isRevealing) return;
     const puzzle = getPuzzle(activeDate);
     if (puzzle.guesses.length > 0) {
       showToast("Difficulty is locked once you start guessing");
@@ -563,6 +647,7 @@
   });
 
   btnBackToday.addEventListener("click", () => {
+    isRevealing = false;
     activeDate = getTodayKey();
     currentInput = "";
     syncModeEngines();
