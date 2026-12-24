@@ -35,6 +35,7 @@
   const archiveBanner = document.getElementById("archive-banner");
   const archiveLabel = document.getElementById("archive-label");
   const btnBackToday = document.getElementById("btn-back-today");
+  const btnShare = document.getElementById("btn-share");
 
   const modalCalendar = document.getElementById("modal-calendar");
   const modalStats = document.getElementById("modal-stats");
@@ -208,10 +209,9 @@
     const tiles = [...rowEl.querySelectorAll(".tile")];
 
     if (difficulty === "madness") {
-      // Bara bokstaven inuti rutan snurrar snabbt i slumpat tempo mellan 0,3 s och 1,0 s
       let maxDur = 0;
       tiles.forEach((tile, i) => {
-        const durMs = Math.floor(300 + Math.random() * 701); // 300–1000 ms
+        const durMs = Math.floor(300 + Math.random() * 701);
         if (durMs > maxDur) maxDur = durMs;
 
         tile.style.setProperty("--spin-dur", `${durMs}ms`);
@@ -227,7 +227,6 @@
       return;
     }
 
-    // Standard, Hard & Horror: klassisk flip från vänster till höger
     const isHorror = difficulty === "horror";
     const stagger = isHorror ? 320 : 260;
     const duration = isHorror ? 650 : 500;
@@ -313,14 +312,21 @@
         window.HorrorEngine.onGuessSubmitted(puzzle.guesses.length);
       }
 
-      if (isWin) {
+      if (isWin || isLoss) {
         syncModeEngines();
         render();
-        showToast(puzzle.isRetroactive ? "Solved! (Archive – no streak)" : "Splendid!", 2200);
-      } else if (isLoss) {
-        syncModeEngines();
-        render();
-        showToast(`Word was ${target}`, 3000);
+        showToast(
+          isWin
+            ? (puzzle.isRetroactive ? "Solved! (Archive – no streak)" : "Splendid!")
+            : `Word was ${target}`,
+          isWin ? 2000 : 2800
+        );
+        setTimeout(() => {
+          if (activeDate === startedDate) {
+            renderStats();
+            openModal(modalStats);
+          }
+        }, 1200);
       } else {
         renderKeyboard();
       }
@@ -343,6 +349,49 @@
     } else if (/^[A-Z]$/.test(key) && currentInput.length < WORD_LENGTH) {
       currentInput += key;
       renderBoard();
+    }
+  }
+
+  // --- Dela resultat ---
+  function buildShareText(dateKey, puzzle) {
+    const target = getWordForDate(dateKey);
+    const diffObj = DIFFICULTIES.find(d => d.id === puzzle.difficulty) || DIFFICULTIES[0];
+    const score = puzzle.status === "won" ? `${puzzle.guesses.length}/${MAX_GUESSES}` : `X/${MAX_GUESSES}`;
+    const modeTag = puzzle.difficulty === "standard" ? "" : ` • ${diffObj.label}`;
+    const retroTag = puzzle.isRetroactive ? " (Archive)" : "";
+
+    const header = `Uördl ${dateKey} ${score}${modeTag}${retroTag}`;
+    const grid = puzzle.guesses
+      .map(g =>
+        evaluateGuess(g, target)
+          .map(st => (st === "correct" ? "🟩" : st === "present" ? "🟨" : "⬛"))
+          .join("")
+      )
+      .join("\n");
+
+    return `${header}\n\n${grid}`;
+  }
+
+  async function shareResult() {
+    const puzzle = getPuzzle(activeDate);
+    if (puzzle.status === "playing") return;
+
+    const text = buildShareText(activeDate, puzzle);
+
+    if (navigator.share) {
+      try {
+        await navigator.share({ text });
+        return;
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+      }
+    }
+
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast("Result copied to clipboard!");
+    } catch (_) {
+      showToast("Could not copy result");
     }
   }
 
@@ -600,6 +649,8 @@
       `;
       distEl.appendChild(row);
     });
+
+    btnShare.classList.toggle("hidden", activePuzzle.status === "playing");
   }
 
   // --- Modaler & Events ---
@@ -622,6 +673,8 @@
     render();
     showToast(`Mode: ${next.label}`);
   });
+
+  btnShare.addEventListener("click", shareResult);
 
   document.getElementById("btn-calendar").addEventListener("click", () => {
     const [y, m] = activeDate.split("-").map(Number);
